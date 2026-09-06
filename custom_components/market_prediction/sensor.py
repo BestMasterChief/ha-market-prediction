@@ -1,302 +1,75 @@
-"""Market prediction sensor platform."""
-from __future__ import annotations
-
-from typing import Any
-
-from homeassistant.components.sensor import (
-    SensorEntity,
-    SensorDeviceClass,
-    SensorStateClass,
-)
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+"""Sensors for Market Prediction System."""
+from datetime import datetime
+from homeassistant.components.sensor import SensorDeviceClass,SensorEntity,SensorStateClass
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-
-from .const import DOMAIN
-from .coordinator import MarketPredictionCoordinator
-
-
-async def async_setup_entry(
-    hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Set up Market Prediction sensors from a config entry."""
-    coordinator = hass.data[DOMAIN][config_entry.entry_id]
-
-    entities = [
-        MarketPredictionSensor(
-            coordinator,
-            "s_p_500_prediction",
-            "S&P 500 Prediction",
-            "mdi:trending-up",
-        ),
-        MarketPredictionSensor(
-            coordinator,
-            "ftse_100_prediction", 
-            "FTSE 100 Prediction",
-            "mdi:trending-down",
-        ),
-        MarketProgressSensor(
-            coordinator,
-            "market_prediction_progress",
-            "Market Prediction Progress",
-            "mdi:progress-clock",
-        ),
-        MarketStatusSensor(
-            coordinator,
-            "market_prediction_status",
-            "Market Prediction Status",
-            "mdi:information",
-        ),
-        MarketCurrentSourceSensor(
-            coordinator,
-            "market_prediction_current_source",
-            "Market Prediction Current Source",
-            "mdi:newspaper",
-        ),
-        MarketProcessingTimeSensor(
-            coordinator,
-            "market_prediction_processing_time",
-            "Market Prediction Processing Time",
-            "mdi:timer",
-        ),
-    ]
-
+from .const import DOMAIN,MARKETS
+async def async_setup_entry(hass,entry,async_add_entities):
+    c=hass.data[DOMAIN][entry.entry_id]; entities=[]
+    for key,meta in MARKETS.items(): entities += [PredictionSensor(c,key,meta),SignalSensor(c,key,meta),ExpectedSensor(c,key,meta),ConfidenceSensor(c,key,meta)]
+    entities += [ProcessingSensor(c),ProgressSensor(c),StatusSensor(c),SourceSensor(c),ProcessingTimeSensor(c),LastUpdatedSensor(c)]
     async_add_entities(entities)
-
-
-class MarketPredictionSensor(CoordinatorEntity, SensorEntity):
-    """Representation of a market prediction sensor."""
-
-    def __init__(
-        self,
-        coordinator: MarketPredictionCoordinator,
-        sensor_type: str,
-        name: str,
-        icon: str,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_unique_id = f"{DOMAIN}_{sensor_type}"
-        self._attr_device_info = coordinator.device_info
-
+class Base(CoordinatorEntity,SensorEntity):
+    _attr_has_entity_name=True
+    def __init__(self,c): super().__init__(c);self._attr_device_info=c.device_info
+class Market(Base):
+    def __init__(self,c,key,meta):super().__init__(c);self.key=key;self.meta=meta
     @property
-    def native_value(self) -> str | None:
-        """Return the state of the sensor."""
-        if not self.coordinator.data:
-            return None
-        
-        prediction_data = self.coordinator.data.get(self._sensor_type)
-        if not prediction_data:
-            return "No prediction data available"
-        
-        direction = prediction_data.get("direction", "FLAT")
-        percentage = prediction_data.get("percentage", 0.0)
-        
-        if direction == "FLAT":
-            return "FLAT 0.0%"
-        return f"{direction} {percentage:.1f}%"
-
+    def data(self):return self.coordinator.data.get(self.key,{}) if self.coordinator.data else {}
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional state attributes."""
-        if not self.coordinator.data:
-            return {}
-        
-        prediction_data = self.coordinator.data.get(self._sensor_type, {})
-        return {
-            "direction": prediction_data.get("direction", "FLAT"),
-            "percentage": prediction_data.get("percentage", 0.0),
-            "confidence": prediction_data.get("confidence", 0),
-            "explanation": prediction_data.get("explanation", ""),
-            "last_updated": prediction_data.get("last_updated"),
-            "technical_score": prediction_data.get("technical_score", 0),
-            "sentiment_score": prediction_data.get("sentiment_score", 0),
-        }
-
+    def available(self):return bool(self.data) and not self.data.get("error")
     @property
-    def icon(self) -> str:
-        """Return the icon based on prediction direction."""
-        if not self.coordinator.data:
-            return "mdi:help-circle"
-        
-        prediction_data = self.coordinator.data.get(self._sensor_type, {})
-        direction = prediction_data.get("direction", "FLAT")
-        
-        if direction == "UP":
-            return "mdi:trending-up"
-        elif direction == "DOWN":
-            return "mdi:trending-down"
-        return "mdi:trending-neutral"
-
-
-class MarketProgressSensor(CoordinatorEntity, SensorEntity):
-    """Sensor for market prediction progress tracking."""
-
-    def __init__(
-        self,
-        coordinator: MarketPredictionCoordinator,
-        sensor_type: str,
-        name: str,
-        icon: str,
-    ) -> None:
-        """Initialize the progress sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_unique_id = f"{DOMAIN}_{sensor_type}"
-        self._attr_device_info = coordinator.device_info
-        self._attr_native_unit_of_measurement = "%"
-        self._attr_state_class = SensorStateClass.MEASUREMENT
-
+    def extra_state_attributes(self):
+        d=self.data;keys=("symbol","market_name","currency","latest_close","prev_close","day_change_pct","high","low","volume","data_granularity","price_timestamp","data_age_hours","stale","prediction_horizon","model_version","score","rsi_14","ma5","ma10","ma_bias_pct","momentum_5d_pct","volatility_pct","volume_ratio","error")
+        return {k:d[k] for k in keys if d.get(k) is not None}
+class PredictionSensor(Market):
+    def __init__(self,c,key,meta):super().__init__(c,key,meta);self._attr_name=meta["prediction_name"];self._attr_unique_id=meta["prediction_unique_id"]
     @property
-    def native_value(self) -> int | None:
-        """Return the progress percentage."""
-        if not self.coordinator.data:
-            return 0
-        return self.coordinator.data.get("progress", 0)
-
+    def native_value(self):return self.data.get("prediction") if self.available else None
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional progress attributes."""
-        if not self.coordinator.data:
-            return {}
-        
-        return {
-            "status": self.coordinator.data.get("status", "Idle"),
-            "eta": self.coordinator.data.get("eta"),
-            "current_stage": self.coordinator.data.get("current_stage", ""),
-            "last_updated": self.coordinator.data.get("last_updated"),
-        }
-
-
-class MarketStatusSensor(CoordinatorEntity, SensorEntity):
-    """Sensor for market prediction status."""
-
-    def __init__(
-        self,
-        coordinator: MarketPredictionCoordinator,
-        sensor_type: str,
-        name: str,
-        icon: str,
-    ) -> None:
-        """Initialize the status sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_unique_id = f"{DOMAIN}_{sensor_type}"
-        self._attr_device_info = coordinator.device_info
-
+    def icon(self):return {"UP":"mdi:trending-up","DOWN":"mdi:trending-down"}.get(self.data.get("direction"),"mdi:trending-neutral")
+class SignalSensor(Market):
+    _attr_icon="mdi:chart-line"
+    def __init__(self,c,key,meta):super().__init__(c,key,meta);self._attr_name=meta["cfd_name"];self._attr_unique_id=meta["cfd_unique_id"]
     @property
-    def native_value(self) -> str | None:
-        """Return the current status."""
-        if not self.coordinator.data:
-            return "Idle"
-        return self.coordinator.data.get("status", "Idle")
-
+    def native_value(self):return self.data.get("cfd_signal") if self.available else None
+class ExpectedSensor(Market):
+    _attr_native_unit_of_measurement="%";_attr_state_class=SensorStateClass.MEASUREMENT;_attr_icon="mdi:percent"
+    def __init__(self,c,key,meta):super().__init__(c,key,meta);self._attr_name=f"{meta['prediction_name']} Expected Return";self._attr_unique_id=f"market_prediction_{key}_expected_return"
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional status attributes."""
-        if not self.coordinator.data:
-            return {}
-        
-        return {
-            "progress": self.coordinator.data.get("progress", 0),
-            "current_stage": self.coordinator.data.get("current_stage", ""),
-            "last_error": self.coordinator.data.get("last_error"),
-            "last_updated": self.coordinator.data.get("last_updated"),
-        }
-
-
-class MarketCurrentSourceSensor(CoordinatorEntity, SensorEntity):
-    """Sensor for current source being analyzed."""
-
-    def __init__(
-        self,
-        coordinator: MarketPredictionCoordinator,
-        sensor_type: str,
-        name: str,
-        icon: str,
-    ) -> None:
-        """Initialize the current source sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_unique_id = f"{DOMAIN}_{sensor_type}"
-        self._attr_device_info = coordinator.device_info
-
+    def native_value(self):
+        x=self.data.get("expected_return_pct");return float(x) if self.available and x is not None else None
+class ConfidenceSensor(Market):
+    _attr_native_unit_of_measurement="%";_attr_state_class=SensorStateClass.MEASUREMENT;_attr_icon="mdi:shield-check-outline"
+    def __init__(self,c,key,meta):super().__init__(c,key,meta);self._attr_name=f"{meta['prediction_name']} Confidence";self._attr_unique_id=f"market_prediction_{key}_confidence"
     @property
-    def native_value(self) -> str | None:
-        """Return the current source being processed."""
-        if not self.coordinator.data:
-            return "None"
-        return self.coordinator.data.get("current_source", "None")
-
+    def native_value(self):
+        x=self.data.get("confidence");return int(x) if self.available and x is not None else None
+class ProcessingSensor(Base):
+    _attr_name="Market Prediction Processing";_attr_unique_id="market_prediction_processing";_attr_icon="mdi:sync"
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional source attributes."""
-        if not self.coordinator.data:
-            return {}
-        
-        return {
-            "source_progress": self.coordinator.data.get("source_progress", ""),
-            "sources_processed": self.coordinator.data.get(
-                "sources_processed", 0
-            ),
-            "total_sources": self.coordinator.data.get("total_sources", 0),
-            "last_updated": self.coordinator.data.get("last_updated"),
-        }
-
-
-class MarketProcessingTimeSensor(CoordinatorEntity, SensorEntity):
-    """Sensor for total processing time."""
-
-    def __init__(
-        self,
-        coordinator: MarketPredictionCoordinator,
-        sensor_type: str,
-        name: str,
-        icon: str,
-    ) -> None:
-        """Initialize the processing time sensor."""
-        super().__init__(coordinator)
-        self._sensor_type = sensor_type
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_unique_id = f"{DOMAIN}_{sensor_type}"
-        self._attr_device_info = coordinator.device_info
-        self._attr_native_unit_of_measurement = "minutes"
-        self._attr_device_class = SensorDeviceClass.DURATION
-        self._attr_state_class = SensorStateClass.MEASUREMENT
-
+    def native_value(self):return "processing" if self.coordinator.processing else "idle"
+class ProgressSensor(Base):
+    _attr_name="Market Prediction Progress";_attr_unique_id="market_prediction_progress";_attr_icon="mdi:progress-clock";_attr_native_unit_of_measurement="%";_attr_state_class=SensorStateClass.MEASUREMENT
     @property
-    def native_value(self) -> float | None:
-        """Return the processing time in minutes."""
-        if not self.coordinator.data:
-            return 0.0
-        
-        processing_time = self.coordinator.data.get("processing_time", 0.0)
-        if isinstance(processing_time, (int, float)):
-            return round(processing_time, 1)
-        return 0.0
-
+    def native_value(self):return self.coordinator.data.get("progress") if self.coordinator.data else None
+class StatusSensor(Base):
+    _attr_name="Market Prediction Status";_attr_unique_id="market_prediction_status";_attr_icon="mdi:information-outline"
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional processing time attributes."""
-        if not self.coordinator.data:
-            return {}
-        
-        return {
-            "eta": self.coordinator.data.get("eta"),
-            "start_time": self.coordinator.data.get("start_time"),
-            "end_time": self.coordinator.data.get("end_time"),
-            "last_updated": self.coordinator.data.get("last_updated"),
-        }
+    def native_value(self):return "Processing" if self.coordinator.processing else (self.coordinator.data.get("status") if self.coordinator.data else "Waiting for first update")
+class SourceSensor(Base):
+    _attr_name="Market Prediction Current Source";_attr_unique_id="market_prediction_current_source";_attr_icon="mdi:database-search-outline"
+    @property
+    def native_value(self):return self.coordinator.data.get("current_source","Waiting") if self.coordinator.data else "Waiting"
+class ProcessingTimeSensor(Base):
+    _attr_name="Market Prediction Processing Time";_attr_unique_id="market_prediction_processing_time";_attr_icon="mdi:timer-outline";_attr_native_unit_of_measurement="min";_attr_device_class=SensorDeviceClass.DURATION;_attr_state_class=SensorStateClass.MEASUREMENT
+    @property
+    def native_value(self):
+        x=self.coordinator.data.get("processing_time") if self.coordinator.data else None;return round(float(x),2) if x is not None else None
+class LastUpdatedSensor(Base):
+    _attr_name="Market Prediction Last Updated";_attr_unique_id="market_prediction_last_updated";_attr_icon="mdi:clock-check-outline";_attr_device_class=SensorDeviceClass.TIMESTAMP
+    @property
+    def native_value(self):
+        x=self.coordinator.data.get("last_updated") if self.coordinator.data else None
+        if not x:return None
+        try:return datetime.fromisoformat(x.replace("Z","+00:00"))
+        except ValueError:return None
