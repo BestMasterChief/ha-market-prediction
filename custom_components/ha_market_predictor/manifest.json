@@ -1,12 +1,15 @@
 {
-  "domain": "market_prediction",
+  "domain": "ha_market_predictor",
   "name": "Market Prediction System",
-  "codeowners": ["@BestMasterChief"],
+  "codeowners": [
+    "@BestMasterChief"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/BestMasterChief/ha-market-prediction",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/BestMasterChief/ha-market-prediction/issues",
-  "requirements": ["yfinance>=0.2.54"],
-  "version": "3.0.0"
+  "requirements": [
+    "yfinance>=0.2.54"
+  ],
+  "version": "3.0.1"
 }
