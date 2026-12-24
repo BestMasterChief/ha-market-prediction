@@ -15,7 +15,7 @@
     "step": {
       "init": {
         "title": "Market Prediction options",
-        "description": "The primary forecast switches to close versus previous close once the opening price is known. Strength is a model score. Saving history is optional and local.",
+        "description": "Compare keeps the 3.0.2 headline alongside experimental calls. Enhanced can use those calls as the headline. Baseline skips all extra sources. Strength is a score. Local history is optional.",
         "data": {
           "headline_target": "Primary comparison",
           "update_interval": "Refresh interval (hours)",
@@ -23,7 +23,9 @@
           "scheduled_updates": "Extra London-time and exchange refreshes, including 07:45",
           "enable_weekend_analysis": "Refresh completed prices while closed at weekends",
           "allow_proxy_fallback": "Allow labelled pre-market ETF fallback (EWU or SPY)",
-          "save_forecast_history": "Keep up to 756 forecast sessions locally across restarts"
+          "save_forecast_history": "Keep up to 756 forecast sessions locally across restarts",
+          "forecast_mode": "Forecast mode (baseline, compare or enhanced)",
+          "extended_sources": "Use extra Asian, currency, metals and energy data at 07:45 London"
         }
       }
     }

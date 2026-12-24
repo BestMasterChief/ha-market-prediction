@@ -1,0 +1,17 @@
+{# Optional comparison for an existing 07:55 Europe/London message. #}
+{% set rows = [
+    ('FTSE close', 'sensor.ftse_100_prediction', 'close_vs_previous_close'),
+    ('FTSE 08:05', 'sensor.ftse_100_prediction', 'ftse_0805_vs_previous_close'),
+    ('S&P open', 'sensor.s_p_500_prediction', 'open_vs_previous_close'),
+    ('S&P close', 'sensor.s_p_500_prediction', 'close_vs_previous_close'),
+    ('Gold close', 'sensor.gold_futures_prediction', 'close_vs_previous_close')
+] %}
+{%- for label, entity, target in rows %}
+  {%- set session = state_attr(entity, 'last_forecast_session') %}
+  {%- set issued = as_timestamp(state_attr(entity, 'morning_generated_at'), default=0) %}
+  {%- set valid = session == now().date().isoformat() and as_timestamp(today_at('07:45')) <= issued <= as_timestamp(now()) %}
+  {%- set forecast = (state_attr(entity, 'morning_comparison') or {}).get(target, {}) %}
+  {{- label }} — {% if not valid or not has_value(entity) or state_attr(entity, 'stale') or not forecast.get('direction') %}No fresh comparison
+  {%- else %}{{ forecast.direction }}{{ ' (3.0.2 fallback)' if forecast.get('method') == 'fallback' else ' (filter passed)' if forecast.get('selected') else '' }}
+  {%- endif %}{{ '\n' if not loop.last else '' }}
+{%- endfor %}

@@ -1,4 +1,6 @@
-# Market Prediction System 3.0.2
+# Market Prediction System 3.1.0b1
+
+**Development branch.** The default comparison mode keeps the 3.0.2 headline and records new forecasts alongside it. The [overnight model guide](OVERNIGHT.md) explains the new inputs, timing, fallbacks and separate 08:05 London result. [Comparison card](examples/comparison.yaml) · [Comparison message](examples/comparison-message.jinja)
 
 A Home Assistant custom integration for same-session directional forecasts. Its five markets are the FTSE 100, S&P 500, gold, silver and WTI crude. **Informational use only.** Forecasts can be wrong. The integration never places a trade. Review the terms for Yahoo Finance data before using it.
 
@@ -42,6 +44,8 @@ Under **Settings → Devices & services → Market Prediction System → Configu
 
 | Option | Default | Effect |
 | --- | --- | --- |
+| Forecast mode | Compare | Choose baseline, compare or enhanced |
+| Extended sources | On | Add overseas markets, currencies, rates and commodities during the London morning window |
 | Headline | Close vs previous close | Select the primary result |
 | Interval | 3 hours | Regular refresh every 1–24 hours |
 | Minimum strength | 50 | Threshold from 0 to 100 for the informational CFD label |
@@ -54,8 +58,8 @@ The extra weekday assessments are at 06:00, 07:45, 10:00, 12:00 and 15:00 Europe
 
 ## Interpreting forecasts
 
-- **Direction** is the sign of the directional model. FLAT denotes a tie. Before the open the model uses only completed target sessions, plus available completed Japanese and Australian sessions for the equity indices.
-- **Confidence** keeps the historical sensor ID. It now displays signal strength from 0 to 100. A score of 60 does **not** imply a 60% chance of success. Changing the threshold affects the CFD label only.
+- **Direction** is the sign of the directional model. FLAT denotes a tie. Before the open the baseline uses only completed target sessions, plus available completed Japanese and Australian sessions for the equity indices.
+- **Confidence** keeps the historical sensor ID. It displays signal strength from 0 to 100. A score of 60 does **not** imply a 60% chance of success. Changing the threshold affects the CFD label only.
 - **Expected Return** is an independently estimated percentage change from the selected reference. The more frequent sign and the average return can disagree. Old automation templates that parsed percentages from the prediction text should read the separate numeric entity.
 - **Accuracy** is a count of correct directions divided by eligible outcomes. An improvement over always predicting UP needs evidence. Check the sample size, counts for both directions and comparison periods. Missing history stays absent.
 
@@ -63,6 +67,6 @@ See [Method and evaluation](METHOD.md) for the calculation, its limitations and 
 
 ## Privacy and testing
 
-Market symbols are requested through yfinance. No Home Assistant entity data, notification destinations or history are included in those requests. Saving the optional journal keeps up to 756 observed sessions per market on this Home Assistant instance. Without it, observations are held in memory until reload or restart. Normal HA Recorder policies still apply to entity states and attributes.
+Market symbols are requested through yfinance. Extended comparisons can add up to 33 requests during the 07:45 window, plus a pending UK outcome. Select baseline mode to skip the extra feeds. No Home Assistant entity data, notification destinations or history are included in those requests. Saving the optional journal keeps up to 756 observed sessions per market on this Home Assistant instance. Without it, observations are held in memory until reload or restart. Normal HA Recorder policies still apply to entity states and attributes.
 
 [Testing instructions](TESTING.md) cover deterministic unit tests and an isolated Core smoke test. [Changelog](CHANGELOG.md) lists version changes.

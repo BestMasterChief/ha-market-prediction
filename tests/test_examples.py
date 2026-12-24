@@ -66,3 +66,39 @@ def test_dashboard_handles_absent_metrics_and_zero_values():
         strength=0,
     )
     assert "| 0 | 0%" in table
+
+
+def test_comparison_examples_are_fresh_and_per_target():
+    card = yaml.safe_load(
+        (ROOT / "examples/comparison.yaml").read_text(encoding="utf-8")
+    )
+    notification = (ROOT / "examples/comparison-message.jinja").read_text(
+        encoding="utf-8"
+    )
+    assert card["type"] == "markdown"
+    assert "None" not in render(card["content"])
+    assert "UP" not in render(notification)
+    target = "open_vs_previous_close"
+    attrs = dict(
+        morning_comparison={
+            target: {
+                "direction": "DOWN",
+                "baseline": "UP",
+                "method": "move",
+                "selected": True,
+            }
+        },
+        last_forecast_session="2026-12-24",
+        morning_generated_at=NOW.replace(minute=45).isoformat(),
+        comparison_performance={
+            "morning": {target: {"accuracy": 0, "count": 31, "baseline_accuracy": 75}}
+        },
+    )
+    text = render(card["content"], **attrs)
+    assert "UP | DOWN ★" in text and "75%" in text and "0%" in text
+    message = render(notification, **attrs)
+    assert "S&P open — DOWN (filter passed)" in message
+    assert "S&P close — No fresh comparison" in message
+    assert "DOWN" not in render(notification, **attrs, stale=True)
+    attrs["last_forecast_session"] = "2026-12-23"
+    assert "DOWN" not in render(notification, **attrs)

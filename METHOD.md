@@ -1,5 +1,7 @@
 # Method and evaluation
 
+The calculations below describe the 3.0.2 baseline retained in 3.1.0b1. [Overnight comparisons](OVERNIGHT.md) covers the development models, strength scale and paired scoring.
+
 ## Before the open
 
 Each morning the system forecasts three comparisons separately. Direction uses a regularised linear regression on past signs (−1, 0, +1). A separate regression estimates percentage movement from the matching reference. The input series contains up to five years of unadjusted daily prices. Forecast fitting uses at most 450 completed observations after a 21-session warm-up and needs at least 90 training rows.

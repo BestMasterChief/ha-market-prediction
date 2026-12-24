@@ -11,10 +11,13 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from . import feeds, signals
 from .analysis import ASIA, Result, analyse, confirmed_context, context_ready, inactive
 from .const import (
+    BASELINE,
     CONF_HISTORY,
     CONF_INTERVAL,
+    CONF_MODE,
     CONF_PROXY,
     CONF_SCHEDULE,
     CONF_TARGET,
@@ -31,6 +34,7 @@ from .provider import StaleData, download
 from .sessions import LIVE, PRE, WEEKEND, next_update, window
 
 _LOGGER = logging.getLogger(__name__)
+OPTIONAL_DEADLINE = 35
 
 
 def _plan(now):
@@ -43,6 +47,20 @@ def _plan(now):
                 if session := context_ready(calendar, period.session.day, now):
                     contexts[symbol] = session
     return periods, contexts
+
+
+def _compare(outcomes, periods, now, inputs, options):
+    """An optional feed or experiment may fail without losing the base snapshot."""
+    for key, outcome in outcomes.items():
+        try:
+            calls = signals.candidates(key, periods, now, inputs, outcome, options)
+            if calls:
+                merged = outcome.data.copy()
+                signals.attach(merged, calls, options)
+                outcome.data = merged
+        except Exception as exc:
+            _LOGGER.debug("%s optional model unavailable (%s)", key, type(exc).__name__)
+            outcome.data["comparison_error"] = "Using 3.0.2"
 
 
 def history_store(hass, entry_id):
@@ -127,6 +145,37 @@ class MarketPredictionCoordinator(DataUpdateCoordinator[dict]):
                 if attempt or type(exc).__name__ == "YFRateLimitError":
                     raise
                 await asyncio.sleep(1)
+
+    async def _extra_prices(self, requests, now):
+        """Bound traffic and latency. No retries or background polling."""
+        inputs = {}
+        limit = asyncio.Semaphore(3)
+        rate_limited = False
+
+        async def one(key, request):
+            nonlocal rate_limited
+            async with limit:
+                if rate_limited:
+                    return
+                try:
+                    tape = await self.hass.async_add_executor_job(
+                        feeds.fetch, request, now
+                    )
+                    if tape is not None:
+                        inputs[key] = tape
+                except Exception as exc:
+                    if type(exc).__name__ == "YFRateLimitError":
+                        rate_limited = True
+                    _LOGGER.debug(
+                        "%s optional price unavailable (%s)", key, type(exc).__name__
+                    )
+
+        try:
+            async with asyncio.timeout(OPTIONAL_DEADLINE):
+                await asyncio.gather(*(one(k, r) for k, r in requests.items()))
+        except TimeoutError:
+            _LOGGER.debug("Optional price deadline reached")
+        return inputs
 
     async def _context(self, symbol, session, now):
         try:
@@ -222,16 +271,42 @@ class MarketPredictionCoordinator(DataUpdateCoordinator[dict]):
                 for k, p in periods.items()
             ]
             tasks.extend(jobs)
+            requests = feeds.plan(
+                periods, now, options, any(self._journal.pending_early(now))
+            )
+            extras = asyncio.create_task(self._extra_prices(requests, now))
+            tasks.append(extras)
+            outcomes = {}
             for count, future in enumerate(asyncio.as_completed(jobs), 1):
                 key, outcome = await future
+                outcomes[key] = outcome
+                self._progress(count, MARKETS[key].name)
+            inputs = await extras
+            if options[CONF_MODE] != BASELINE:
+                await self.hass.async_add_executor_job(
+                    _compare, outcomes, periods, now, inputs, options
+                )
+                self._journal.reconcile_early(
+                    outcomes["ftse100"], inputs.get("^FTSE"), now
+                )
+            generated = datetime.now(UTC)
+            for key, outcome in outcomes.items():
                 data = outcome.data
-                data["generated_at"] = datetime.now(UTC).isoformat()
+                period = periods[key]
+                if data.get("session") and (
+                    (period.status == PRE and generated >= period.session.start)
+                    or (period.status == LIVE and generated >= period.session.end)
+                ):
+                    outcome = Result(
+                        inactive(key, period, "Stale data", "Session changed")
+                    )
+                    data = outcome.data
+                data["generated_at"] = generated.isoformat()
                 target = data.get("prediction_horizon", options[CONF_TARGET])
                 self._journal.observe(key, outcome, now, target)
                 if data["error"] or data.get("proxy"):
                     warnings.append(f"{key}: {data['error'] or 'proxy'}")
                 result[key] = data
-                self._progress(count, MARKETS[key].name)
             if self._saving and self._journal.changed:
                 try:
                     await self._store.async_save(self._journal.records)

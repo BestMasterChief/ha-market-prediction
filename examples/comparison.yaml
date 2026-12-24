@@ -1,0 +1,37 @@
+# Optional manual Markdown card. Use the existing prediction entity IDs.
+type: markdown
+title: Market direction comparison
+content: |
+  {% set rows = [
+    ('FTSE close', 'sensor.ftse_100_prediction', 'close_vs_previous_close', 'morning'),
+    ('FTSE 08:05', 'sensor.ftse_100_prediction', 'ftse_0805_vs_previous_close', 'morning'),
+    ('S&P open', 'sensor.s_p_500_prediction', 'open_vs_previous_close', 'morning'),
+    ('S&P close', 'sensor.s_p_500_prediction', 'close_vs_previous_close', 'morning'),
+    ('S&P open · NY update', 'sensor.s_p_500_prediction', 'open_vs_previous_close', 'us_preopen'),
+    ('Gold close', 'sensor.gold_futures_prediction', 'close_vs_previous_close', 'morning'),
+    ('Silver close', 'sensor.silver_futures_prediction', 'close_vs_previous_close', 'morning'),
+    ('WTI close', 'sensor.crude_oil_prediction', 'close_vs_previous_close', 'morning')
+  ] %}
+  **Recorded forecasts**
+
+  Target | 3.0.2 | Trial | Date
+  :--- | :--- | :--- | :---
+  {% for label, entity, target, slot in rows -%}
+  {% set issued = (state_attr(entity, slot ~ '_comparison') or {}).get(target, {}) -%}
+  {% set day = state_attr(entity, 'last_forecast_session') -%}
+  {{ label }} | {{ issued.get('baseline') or '—' }} | {{ issued.get('direction') or '—' }}{{ ' †' if issued.get('method') == 'fallback' else ' ★' if issued.get('selected') else '' }} | {{ day if day and issued else '—' }}
+  {% endfor %}
+
+  † 3.0.2 fallback · ★ Volatility filter passed
+
+  **Scored moving days**
+
+  Target | Days | 3.0.2 | Trial | UP | DOWN
+  :--- | ---: | ---: | ---: | ---: | ---:
+  {% for label, entity, target, slot in rows -%}
+  {% set results = state_attr(entity, 'comparison_performance') or {} -%}
+  {% set stats = results.get(slot, {}).get(target, {}) -%}
+  {{ label }} | {{ stats.get('count', 0) }} {% for field in ['baseline_accuracy','accuracy','up_accuracy','down_accuracy'] %}| {{ (stats[field]|string ~ '%') if stats.get(field) is not none else '—' }} {% endfor %}
+  {% endfor %}
+
+  London 07:45 and New York 09:15 are scored separately. The FTSE 08:05 level has no 3.0.2 comparison. Rates appear after 30 moving outcomes. UP and DOWN show how often those calls were right.

@@ -93,3 +93,11 @@ def hass():
     return SimpleNamespace(
         async_add_executor_job=asyncio.to_thread, config_entries=AsyncMock()
     )
+
+
+@pytest.fixture(autouse=True)
+def offline_optional_inputs(monkeypatch):
+    """Optional inputs are synthetic in all unit tests."""
+    from custom_components.market_prediction import feeds
+
+    monkeypatch.setattr(feeds, "fetch", lambda *args: None)

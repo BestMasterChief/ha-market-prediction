@@ -13,5 +13,5 @@
     "pandas_market_calendars==5.7.2",
     "yfinance==1.9.0"
   ],
-  "version": "3.0.2"
+  "version": "3.1.0b1"
 }

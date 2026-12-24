@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0b1] - Development
+
+- Add baseline, side-by-side comparison and optional enhanced headlines without changing the 26 original registry IDs.
+- Compare dated E-mini S&P futures, volatility filters, UK cross-listings and overnight commodity signals with 3.0.2.
+- Keep the 07:45 London, FTSE 08:05 outcome and 09:15 New York comparisons separate. Record matched baseline, directional and selected-call accuracy.
+- Reject incomplete fallback candles, limit supplemental requests and fall back when a reference cannot be verified.
+- Include an optional comparison dashboard and message field. See [the development guide](OVERNIGHT.md).
+
 ## [3.0.2] - Unreleased
 
 ### Compatibility

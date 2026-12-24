@@ -4,8 +4,15 @@ from dataclasses import dataclass
 
 DOMAIN = "market_prediction"
 NAME = "Market Prediction System"
-VERSION = "3.0.2"
+VERSION = "3.1.0b1"
 MODEL_VERSION = "session-v1"
+TRIAL_VERSION = "overnight-v1"
+EARLY = "ftse_0805_vs_previous_close"
+CONF_MODE = "forecast_mode"
+CONF_EXTENDED = "extended_sources"
+BASELINE = "baseline"
+COMPARE = "compare"
+ENHANCED = "enhanced"
 CONF_INTERVAL = "update_interval"
 CONF_WEEKEND = "enable_weekend_analysis"
 CONF_THRESHOLD = "confidence_threshold"
@@ -18,6 +25,8 @@ DAILY = "close_vs_previous_close"
 INTRADAY = "close_vs_open"
 TARGETS = (OPEN, DAILY, INTRADAY)
 DEFAULTS = {
+    CONF_MODE: COMPARE,
+    CONF_EXTENDED: True,
     CONF_INTERVAL: 3,
     CONF_WEEKEND: True,
     CONF_THRESHOLD: 50,

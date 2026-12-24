@@ -9,8 +9,12 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 
 from .const import (
+    BASELINE,
+    COMPARE,
+    CONF_EXTENDED,
     CONF_HISTORY,
     CONF_INTERVAL,
+    CONF_MODE,
     CONF_PROXY,
     CONF_SCHEDULE,
     CONF_TARGET,
@@ -18,6 +22,7 @@ from .const import (
     CONF_WEEKEND,
     DEFAULTS,
     DOMAIN,
+    ENHANCED,
     NAME,
     TARGETS,
 )
@@ -55,6 +60,8 @@ class MarketOptions(config_entries.OptionsFlow):
             step_id="init",
             data_schema=schema.Schema(
                 {
+                    field(CONF_MODE): schema.In([BASELINE, COMPARE, ENHANCED]),
+                    field(CONF_EXTENDED): bool,
                     field(CONF_TARGET): schema.In(list(TARGETS)),
                     field(CONF_INTERVAL): schema.All(
                         schema.Coerce(int), schema.Range(min=1, max=24)

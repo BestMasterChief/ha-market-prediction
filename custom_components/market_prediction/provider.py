@@ -1,7 +1,7 @@
 """Validate provider data in a worker thread. No HA I/O here."""
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from math import isfinite
 
 from .model import Bar
@@ -86,10 +86,12 @@ def download(symbol: str, live: Session | None, now: datetime) -> Prices:
         )
         if intraday is not None and not intraday.empty:
             intraday = intraday.dropna(subset=["Close"]).sort_index()
-            if not intraday.empty:
-                alt = _quote(intraday["Close"].iloc[-1], intraday.index[-1], "5m")
-                if timely(alt, live, now):
+            # Yahoo stamps the start. Do not consume the still-forming candle.
+            for stamp, value in reversed(list(intraday["Close"].tail(10).items())):
+                alt = _quote(value, stamp, "5m")
+                if timely(alt, live, now) and alt.stamp + timedelta(minutes=5) <= now:
                     quote = alt
+                    break
     return Prices(bars, quote)
 
 

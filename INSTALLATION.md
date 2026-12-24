@@ -1,12 +1,14 @@
 # Installation and upgrades
 
+**3.1.0b1 is a development build.** Use an isolated copy for evaluation. The default comparison mode keeps the previous headline. [Review optional requests and scoring](OVERNIGHT.md) before enabling a trial headline.
+
 ## Check the existing domain first
 
 Open **Settings → Devices & services → Market Prediction System**. The end of the integration page URL identifies the domain. Take a restorable backup of Home Assistant, its configuration, registries, custom components and any dependent secrets before making changes. Save a separate copy of the existing integration files and note your entity IDs and options. Keep backups outside the repository.
 
 | Current entry | Path forward |
 | --- | --- |
-| `market_prediction` (working 3.0.0) | Retain the entry and the same folder name. The 26 original unique IDs are preserved. |
+| `market_prediction` (working 3.0.0 or 3.0.2) | Retain the entry and the same folder name. The 26 original unique IDs are preserved. |
 | `ha_market_predictor` (3.0.1) | This is a different domain. There is no automatic registry migration. Keep that installation intact until you can test a migration on a restored copy. |
 | New installation | Install one copy under `market_prediction` and add the integration once. |
 

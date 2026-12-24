@@ -34,7 +34,7 @@ async def run(directory):
         await loader.async_get_custom_components(hass)
         assert await bootstrap.async_load_base_functionality(hass)
 
-        from custom_components.market_prediction import coordinator
+        from custom_components.market_prediction import coordinator, feeds
         from custom_components.market_prediction.model import Bar
         from custom_components.market_prediction.provider import Prices, Quote
 
@@ -50,7 +50,23 @@ async def run(directory):
             )
             return Prices(daily, Quote(101, now - timedelta(minutes=5), "quote"))
 
+        def optional(req, now):
+            if req.symbol == "ESH27.CME":
+                return feeds.Tape(
+                    req.symbol,
+                    {
+                        now.replace(day=23, hour=21, minute=0): feeds.Candle(100, 100),
+                        now.replace(minute=30): feeds.Candle(101, 101),
+                    },
+                )
+            if req.symbol == "^VIX":
+                return feeds.Tape(
+                    "^VIX", daily={now.date() - timedelta(days=1): feeds.Candle(20, 20)}
+                )
+            return None
+
         with (
+            patch.object(feeds, "fetch", optional),
             patch.object(coordinator, "download", fake),
             patch.object(coordinator, "datetime", Clock),
             # The forecast clock is fixed. HA timers must use a real future instant.
@@ -76,6 +92,12 @@ async def run(directory):
             state = hass.states.get(ftse)
             assert state.state in {"UP", "DOWN", "FLAT"}, state.state
             assert state.attributes["market_status"] == "Pre-market"
+            sp = ids["market_prediction_s_p_500_prediction"]
+            opening = "open_vs_previous_close"
+            call = hass.states.get(sp).attributes["comparison"][opening]
+            assert call["source"] == "ESH27.CME" and call["direction"] == "UP"
+            assert call["selected"] and call["filter"] == "^VIX"
+            assert hass.states.get(sp).attributes["forecast_mode"] == "compare"
             assert state.attributes["morning_prediction"] == state.state
             assert hass.states.get(ids["market_prediction_progress"]).state == "100"
             assert hass.states.get(ids["market_prediction_status"]).state == "Complete"
@@ -86,6 +108,8 @@ async def run(directory):
             result = await flow.async_configure(
                 form["flow_id"],
                 {
+                    "forecast_mode": "enhanced",
+                    "extended_sources": False,
                     "update_interval": 2,
                     "headline_target": "close_vs_open",
                     "enable_weekend_analysis": False,
@@ -107,6 +131,13 @@ async def run(directory):
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
             assert coordinator_before._closed
+            assert hass.states.get(sp).attributes["forecast_mode"] == "enhanced"
+            assert (
+                hass.states.get(sp).attributes["morning_comparison"][opening][
+                    "direction"
+                ]
+                == "UP"
+            )
             assert hass.states.get(ftse).attributes["morning_prediction"] in (
                 "UP",
                 "DOWN",

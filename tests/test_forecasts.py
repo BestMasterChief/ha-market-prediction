@@ -212,7 +212,8 @@ def test_fallback_uses_recent_valid_intraday_only(monkeypatch):
 
     stub = Mock()
     intraday = pd.DataFrame(
-        {"Close": [119, 123]}, index=[TRADING, TRADING - timedelta(minutes=5)]
+        {"Close": [119, 123, 99]},
+        index=[TRADING, TRADING - timedelta(minutes=5), TRADING + timedelta(minutes=5)],
     )
     stub.history.side_effect = [frame(), intraday]
     stub.history_metadata = {
@@ -221,4 +222,4 @@ def test_fallback_uses_recent_valid_intraday_only(monkeypatch):
     }
     monkeypatch.setattr(yfinance, "Ticker", lambda _: stub)
     p = download("^FTSE", window("LSE", TRADING).session, TRADING)
-    assert p.quote == Quote(119, TRADING, "5m")
+    assert p.quote == Quote(123, TRADING - timedelta(minutes=5), "5m")

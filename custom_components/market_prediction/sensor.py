@@ -95,7 +95,17 @@ class MarketSensor(BaseSensor):
         # Keep the full evaluation on just one entity per market.
         omitted = {"prediction", "cfd_signal", "expected_return_pct", "confidence"}
         if self.field != "prediction":
-            omitted.update(("estimates", "recorded_performance"))
+            omitted.update(
+                (
+                    "estimates",
+                    "recorded_performance",
+                    "comparison",
+                    "morning_comparison",
+                    "us_preopen_comparison",
+                    "comparison_performance",
+                    "baseline_estimate",
+                )
+            )
         return {k: v for k, v in data.items() if k not in omitted and v is not None}
 
     @property
