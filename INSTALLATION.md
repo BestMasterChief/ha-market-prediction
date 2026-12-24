@@ -1,195 +1,42 @@
-# Installation Guide - Market Prediction System v2.2.3
+# Installation and upgrades
 
-## Quick Installation (HACS)
+## Check the existing domain first
 
-### Prerequisites
-- Home Assistant 2024.1.0 or later
-- HACS installed and configured
-- Alpha Vantage API key (free)
-- Financial Modeling Prep API key (optional)
+Open **Settings → Devices & services → Market Prediction System**. The end of the integration page URL identifies the domain. Take a restorable backup of Home Assistant, its configuration, registries, custom components and any dependent secrets before making changes. Save a separate copy of the existing integration files and note your entity IDs and options. Keep backups outside the repository.
 
-### Step 1: Add Custom Repository
-1. Open HACS in Home Assistant
-2. Click the three dots menu (⋮) in the top right
-3. Select "Custom repositories"
-4. Add repository URL: `https://github.com/BestMasterChief/ha-market-prediction`
-5. Select category: "Integration"
-6. Click "ADD"
+| Current entry | Path forward |
+| --- | --- |
+| `market_prediction` (working 3.0.0) | Retain the entry and the same folder name. The 26 original unique IDs are preserved. |
+| `ha_market_predictor` (3.0.1) | This is a different domain. There is no automatic registry migration. Keep that installation intact until you can test a migration on a restored copy. |
+| New installation | Install one copy under `market_prediction` and add the integration once. |
 
-### Step 2: Install Integration
-1. Search for "Market Prediction System" in HACS
-2. Click the integration card
-3. Click "Download" button
-4. Restart Home Assistant when prompted
+For a 3.0.1 migration, record every dashboard and automation reference on the test copy. Disable the old entry, add the restored domain on that copy and compare entity IDs before switching any references. A different domain can receive new entity IDs even when the unique ID strings are the same. Verify options, automation references and duplicate polling before deciding whether to migrate production. Avoid removing the old entry during evaluation.
 
-### Step 3: Configure Integration
-1. Go to Settings → Devices & Services
-2. Click "Add Integration" (+)
-3. Search for "Market Prediction System"
-4. Enter your Alpha Vantage API key
-5. Optionally enter Financial Modeling Prep API key
-6. Configure update intervals and prediction times
-7. Click "Submit"
+## Download
 
-## Manual Installation
+Use one installation method. Source changes on main can precede a tagged release. Always verify the downloaded version and folder.
 
-### Step 1: Download Files
-```bash
-# Navigate to custom_components directory
-cd /config/custom_components/
+### HACS
 
-# Clone repository
-git clone https://github.com/BestMasterChief/ha-market-prediction.git
+1. Under custom repositories, add `https://github.com/BestMasterChief/ha-market-prediction` as an integration if it is not already present.
+2. Choose a version containing `custom_components/market_prediction/manifest.json`. The version on the default branch can differ from the latest HACS release. If only the older domain is offered, stop and check the version.
+3. Download the selected version and restart Home Assistant when safe.
 
-# Move integration files
-mv ha-market-prediction/custom_components/market_prediction ./
+### Manual
 
-# Clean up
-rm -rf ha-market-prediction
-```
+1. Download the desired commit or release.
+2. Copy only the complete `custom_components/market_prediction` directory into the Home Assistant configuration's `custom_components` directory. Preserve the translations folder. Do not copy the repository root, virtual environments, tests or bytecode.
+3. Check that `/config/custom_components/market_prediction/manifest.json` declares the domain `market_prediction`. Use the equivalent path if your configuration directory differs.
+4. Restart Home Assistant when safe. Dependencies install through Home Assistant. Internet access is needed.
 
-### Step 2: File Verification
-Ensure your directory structure looks like this:
-```
-/config/custom_components/market_prediction/
-├── __init__.py
-├── config_flow.py
-├── const.py
-├── coordinator.py
-├── manifest.json
-└── sensor.py
-```
+## Verify
 
-### Step 3: Restart and Configure
-1. Restart Home Assistant
-2. Follow "Step 3" from HACS installation above
+1. For a new setup, use **Settings → Devices & services → Add integration → Market Prediction System**. An existing working entry should load without re-adding it.
+2. Confirm one device and 26 entities, and compare IDs with your backup. Check status, last updated and the source symbol.
+3. Inspect the three notification sensors. In an existing registry these can be `sensor.ftse_100_prediction`, `sensor.s_p_500_prediction` and `sensor.gold_futures_prediction`. New installs may include a device-name prefix.
+4. Check the new state vocabulary against your automations. Prediction states now show direction or a status. Percentage estimates live on the Expected Return sensors. Closed markets no longer emit a trading direction.
+5. Check a weekday refresh after 07:45 London time and confirm the forecast timestamp and session before relying on a notification. Validate closed-market behaviour separately.
 
-## API Keys Setup
+## Rollback
 
-### Alpha Vantage (Required)
-1. Visit [https://www.alphavantage.co/support/#api-key](https://www.alphavantage.co/support/#api-key)
-2. Enter your email address
-3. Check your email for the API key
-4. **Free tier provides 500 API calls per day**
-
-### Financial Modeling Prep (Optional)
-1. Visit [https://financialmodelingprep.com/developer/docs](https://financialmodelingprep.com/developer/docs)
-2. Sign up for a free account
-3. Navigate to your dashboard to get the API key
-4. **Free tier provides 250 API calls per day**
-
-## Configuration Options
-
-### Initial Setup Options
-- **Alpha Vantage API Key**: Required for market data
-- **FMP API Key**: Optional, enhances sentiment analysis
-- **Update Interval**: How often to refresh predictions (1-24 hours)
-- **Prediction Times**: When to run analysis (comma-separated times like "06:30,12:00,17:30")
-
-### Advanced Options (Available After Setup)
-Access via Settings → Devices & Services → Market Prediction System → "Options"
-
-- **Update Interval**: Change prediction frequency
-- **Prediction Times**: Modify analysis schedule
-- **Weekend Analysis**: Enable/disable weekend market analysis
-- **Confidence Threshold**: Minimum confidence for predictions (10-95%)
-- **Max Prediction Change**: Cap predictions at realistic levels (1-10%)
-
-### Reconfiguration
-Access via Settings → Devices & Services → Market Prediction System → "Configure"
-
-- Change API keys
-- Modify basic settings
-- Validate new API connections
-
-## Verification
-
-### 1. Check Integration Status
-- Go to Settings → Devices & Services
-- Find "Market Prediction System"
-- Status should show "✓ Configured"
-
-### 2. Verify Sensor Entities
-Go to Developer Tools → States and look for:
-- `sensor.s_p_500_prediction`
-- `sensor.ftse_100_prediction`
-- `sensor.market_prediction_progress`
-- `sensor.market_prediction_status`
-- `sensor.market_prediction_current_source`
-- `sensor.market_prediction_processing_time`
-
-### 3. Test Functionality
-- Trigger a manual update from the integration page
-- Monitor the progress sensor for activity
-- Check that predictions appear within 5-10 minutes
-
-## Troubleshooting
-
-### Common Installation Issues
-
-**Integration not found in HACS**
-- Ensure custom repository was added correctly
-- Check that the URL is exactly: `https://github.com/BestMasterChief/ha-market-prediction`
-- Try refreshing HACS or restarting Home Assistant
-
-**Sensors showing "unavailable"**
-- Check API keys are correctly configured
-- Verify internet connectivity
-- Check Home Assistant logs for errors
-- Ensure API quotas haven't been exceeded
-
-**"No prediction data available"**
-- Wait 5-10 minutes for initial analysis to complete
-- Check that your API keys are valid
-- Monitor the progress sensor for updates
-
-### Error Messages
-
-**"Cannot connect to Alpha Vantage"**
-- Check internet connectivity
-- Verify API key is correct
-- Try again later (may be temporary API issue)
-
-**"Invalid API key"**
-- Double-check your Alpha Vantage API key
-- Ensure no extra spaces or characters
-- Get a new API key if needed
-
-**"API rate limit exceeded"**
-- You've used your daily API quota
-- Wait until the next day or upgrade your API plan
-- Reduce update frequency in options
-
-### Debug Logging
-
-Add to `configuration.yaml` for detailed logs:
-```yaml
-logger:
-  default: warning
-  logs:
-    custom_components.market_prediction: debug
-```
-
-Then restart Home Assistant and check the logs.
-
-## Uninstallation
-
-### HACS Method
-1. Go to HACS → Integrations
-2. Find "Market Prediction System"
-3. Click the three dots menu
-4. Select "Remove"
-5. Restart Home Assistant
-
-### Manual Method
-1. Remove integration from Settings → Devices & Services
-2. Delete `/config/custom_components/market_prediction/` directory
-3. Restart Home Assistant
-
-## Support
-
-If you encounter issues:
-1. Check this installation guide
-2. Review the troubleshooting section
-3. Check [GitHub Issues](https://github.com/BestMasterChief/ha-market-prediction/issues)
-4. Create a new issue with detailed error information
+If the entry fails, IDs change unexpectedly, duplicate devices appear or schedules misbehave, stop the rollout. Restore the backed-up integration version and its original directory layout. Restore the full verified backup if the registry or related configuration changed. Check the same entity IDs and a successful update before resuming dependent automations. Never edit the entity registry by hand.

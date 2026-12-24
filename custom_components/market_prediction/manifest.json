@@ -1,5 +1,5 @@
 {
-  "domain": "ha_market_predictor",
+  "domain": "market_prediction",
   "name": "Market Prediction System",
   "codeowners": [
     "@BestMasterChief"
@@ -8,8 +8,10 @@
   "documentation": "https://github.com/BestMasterChief/ha-market-prediction",
   "integration_type": "service",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/BestMasterChief/ha-market-prediction/issues",
   "requirements": [
-    "yfinance>=0.2.54"
+    "pandas_market_calendars==5.7.2",
+    "yfinance==1.9.0"
   ],
-  "version": "3.0.1"
+  "version": "3.0.2"
 }

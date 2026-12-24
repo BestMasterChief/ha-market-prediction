@@ -1,0 +1,29 @@
+# Optional manual Markdown card. Substitute your entity IDs.
+type: markdown
+title: Market outlook
+content: |
+  {% set markets = [
+    ('FTSE 100', 'sensor.ftse_100_prediction'),
+    ('S&P 500', 'sensor.s_p_500_prediction'),
+    ('Gold', 'sensor.gold_futures_prediction'),
+    ('Silver', 'sensor.silver_futures_prediction'),
+    ('Oil', 'sensor.crude_oil_prediction')
+  ] %}
+  Market | Morning¹ | Latest | Strength | 90 calls²
+  :--- | :--- | :--- | ---: | ---:
+  {% for label, entity in markets -%}
+  {% set record = state_attr(entity, 'recorded_performance') or {} -%}
+  {% set rate = record.get('morning', {}).get('90', {}).get('accuracy') -%}
+  {% set strength = state_attr(entity, 'strength') -%}
+  {% set day = state_attr(entity, 'last_forecast_session') -%}
+  {{ label }} | {{ state_attr(entity, 'morning_prediction') or '—' }} {{ day or '' }} | {{ states(entity) }} | {{ strength if strength is not none else '—' }} | {{ (rate|string ~ '%') if rate is not none else '—' }}
+  {% endfor %}
+
+  ¹ First recorded 07:45–07:55 London call for the date shown.
+
+  ² Recorded morning accuracy. A dash means insufficient history.
+
+  {% for label, entity in markets -%}
+  **{{ label }}** · {{ state_attr(entity, 'symbol') or '—' }} · {{ state_attr(entity, 'market_status') or '—' }} · {{ state_attr(entity, 'last_result_session') or '—' }} {{ state_attr(entity, 'last_morning_result') or '—' }}
+
+  {% endfor %}

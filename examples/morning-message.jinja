@@ -1,0 +1,17 @@
+{# Message field only. For an existing 07:55 automation using Europe/London. #}
+{% set markets = [
+    ('FTSE 100', 'sensor.ftse_100_prediction'),
+    ('S&P 500', 'sensor.s_p_500_prediction'),
+    ('Gold', 'sensor.gold_futures_prediction')
+] %}
+{%- for label, entity in markets %}
+  {%- set time = as_timestamp(state_attr(entity, 'generated_at'), default=0) %}
+  {%- set status = state_attr(entity, 'market_status') %}
+  {%- set session = state_attr(entity, 'session') %}
+  {%- set fresh = as_timestamp(today_at('07:45')) <= time <= as_timestamp(now()) %}
+  {{- label }} — {% if not fresh %}No recent forecast
+  {%- elif status in ['Market holiday', 'Weekend', 'Market closed'] %}{{ status }}
+  {%- elif state_attr(entity, 'stale') %}{{ state_attr(entity, 'data_status') }}
+  {%- elif session != now().date().isoformat() or not has_value(entity) %}Check session
+  {%- else %}{{ states(entity) }}{% endif %}{{ '\n' if not loop.last else '' }}
+{%- endfor %}

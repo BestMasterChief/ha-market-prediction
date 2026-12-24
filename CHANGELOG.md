@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - Unreleased
+
+### Compatibility
+
+- Restore the market_prediction directory and domain, original 26 unique IDs, options listener and weekend setting.
+- The 3.0.1 domain ha_market_predictor requires separate migration planning. See INSTALLATION.md.
+- Prediction text now gives direction or market/data status. Percentages use the separate Expected Return sensors.
+
+### Forecasts and validation
+
+- Prefer direct UK and US indices with explicit pre-market ETF fallback. Validate quote times against exchange sessions.
+- Add separate opening, daily and intraday targets, a 07:45 London refresh, a bounded optional forecast journal, and walk-forward benchmark comparisons.
+- Publish progress, apply settings without reloading the entry and isolate failures by market.
+- Add deterministic tests, a Core smoke test and example templates.
+
 ## [2.2.3] - 2025-06-20
 
 ### Fixed

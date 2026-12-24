@@ -1,0 +1,10 @@
+# Keep integration requirements aligned with manifest.json.
+yfinance==1.9.0
+pandas_market_calendars==5.7.2
+numpy==2.3.2
+pandas==2.3.3
+pytest>=8,<10
+ruff==0.17.8
+voluptuous>=0.15
+Jinja2>=3.1
+PyYAML>=6.0

@@ -1,0 +1,137 @@
+"""Exercise a real, isolated Home Assistant Core with no live API or price requests.
+
+Run as a standalone script on Linux with the dependencies from the CI workflow.
+It uses an empty temporary config directory, never the user's installation.
+"""
+
+import asyncio
+import shutil
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from homeassistant import bootstrap, config_entries, core, loader
+from homeassistant.helpers import entity_registry
+
+DOMAIN = "market_prediction"
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 24, 7, 45, tzinfo=UTC)
+
+
+async def run(directory):
+    hass = core.HomeAssistant(directory)
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    try:
+        await loader.async_get_custom_components(hass)
+        assert await bootstrap.async_load_base_functionality(hass)
+
+        from custom_components.market_prediction import coordinator
+        from custom_components.market_prediction.model import Bar
+        from custom_components.market_prediction.provider import Prices, Quote
+
+        def fake(symbol, session, now):
+            end = (
+                now.date()
+                if session or symbol in ("^N225", "^AXJO")
+                else now.date() - timedelta(days=1)
+            )
+            daily = tuple(
+                Bar(end - timedelta(days=j), 100, 100 + (-1) ** j, 103, 97, 100)
+                for j in range(200, -1, -1)
+            )
+            return Prices(daily, Quote(101, now - timedelta(minutes=5), "quote"))
+
+        with (
+            patch.object(coordinator, "download", fake),
+            patch.object(coordinator, "datetime", Clock),
+            # The forecast clock is fixed. HA timers must use a real future instant.
+            patch.object(
+                coordinator,
+                "next_update",
+                return_value=datetime.now(UTC) + timedelta(hours=1),
+            ),
+        ):
+            flows = hass.config_entries.flow
+            first = await flows.async_init(DOMAIN, context={"source": "user"})
+            assert first["type"] == "form", first["type"]
+            created = await flows.async_configure(first["flow_id"], {})
+            assert created["type"] == "create_entry", created["type"]
+            entry = created["result"]
+            await hass.async_block_till_done()
+            assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+            reg = entity_registry.async_get(hass)
+            items = entity_registry.async_entries_for_config_entry(reg, entry.entry_id)
+            assert len(items) == 26, len(items)
+            ids = {item.unique_id: item.entity_id for item in items}
+            ftse = ids["market_prediction_ftse_100_prediction"]
+            state = hass.states.get(ftse)
+            assert state.state in {"UP", "DOWN", "FLAT"}, state.state
+            assert state.attributes["market_status"] == "Pre-market"
+            assert state.attributes["morning_prediction"] == state.state
+            assert hass.states.get(ids["market_prediction_progress"]).state == "100"
+            assert hass.states.get(ids["market_prediction_status"]).state == "Complete"
+
+            coordinator_before = entry.runtime_data
+            flow = hass.config_entries.options
+            form = await flow.async_init(entry.entry_id)
+            result = await flow.async_configure(
+                form["flow_id"],
+                {
+                    "update_interval": 2,
+                    "headline_target": "close_vs_open",
+                    "enable_weekend_analysis": False,
+                    "scheduled_updates": False,
+                    "allow_proxy_fallback": True,
+                    "confidence_threshold": 60,
+                    "save_forecast_history": True,
+                },
+            )
+            assert result["type"] == "create_entry", result["type"]
+            await hass.async_block_till_done()
+            assert entry.runtime_data is coordinator_before
+            assert entry.runtime_data.update_interval == timedelta(hours=2)
+            assert (
+                hass.states.get(ftse).attributes["prediction_horizon"]
+                == "close_vs_open"
+            )
+            assert entry.runtime_data._timer is None
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert coordinator_before._closed
+            assert hass.states.get(ftse).attributes["morning_prediction"] in (
+                "UP",
+                "DOWN",
+                "FLAT",
+            )
+            assert ids == {
+                item.unique_id: item.entity_id
+                for item in entity_registry.async_entries_for_config_entry(
+                    reg, entry.entry_id
+                )
+            }
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            print(
+                "Core passed: config flow, 26 entities, live options, history, reload and unload"
+            )
+    finally:
+        await hass.async_stop(force=True)
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        shutil.copytree(
+            ROOT / "custom_components" / DOMAIN,
+            Path(tmp) / "custom_components" / DOMAIN,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        sys.path.insert(0, tmp)
+        asyncio.run(run(tmp))
