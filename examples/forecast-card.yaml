@@ -1,0 +1,207 @@
+type: vertical-stack
+grid_options:
+  columns: 12
+  rows: auto
+cards:
+  - type: tile
+    entity: sensor.market_prediction_system_market_prediction_status
+    name: Refresh market forecasts
+    icon: mdi:refresh
+    color: primary
+    tap_action:
+      action: perform-action
+      perform_action: homeassistant.update_entity
+      target:
+        entity_id: sensor.ftse_100_prediction
+    icon_tap_action:
+      action: perform-action
+      perform_action: homeassistant.update_entity
+      target:
+        entity_id: sensor.ftse_100_prediction
+  - type: markdown
+    title: Forecasts
+    content: |-
+      {%- set prefix = 'sensor.market_prediction_system_' -%}
+      {%- set markets = [('ftse_100','FTSE 100'),('s_p_500','S&P 500'),('gold_futures','Gold futures'),('crude_oil','WTI crude'),('silver_futures','Silver futures')] -%}
+      {%- set times = namespace(issue=none, check=none) -%}
+      {%- for stem, name in markets -%}
+        {%- set g = prefix ~ stem ~ '_price_guide' -%}
+        {%- if has_value(g) and state_attr(g,'generated_at') -%}
+          {%- set times.issue = state_attr(g,'generated_at') -%}
+          {%- set times.check = state_attr(g,'next_check') -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- macro clock(t) -%}{{ as_timestamp(t) | timestamp_custom('%H:%M') }}{%- endmacro -%}
+      {%- macro date(d) -%}{{ strptime(d,'%Y-%m-%d').strftime('%d %b') }}{%- endmacro -%}
+      {%- macro price(v,p) -%}{{ '{:,.3f}'.format(v) if p == 3 else '{:,.2f}'.format(v) }}{%- endmacro -%}
+      {%- if times.issue -%}
+      Issued **{{ clock(times.issue) }} UK**{% if times.check and as_timestamp(times.check) > as_timestamp(now()) %} · Next check **{{ clock(times.check) }}**{% endif %}{{ '\n' }}
+      {%- endif -%}
+      {{ 'Watch levels last up to 15 min. Check your broker’s price and spread.' }}
+      {% for stem, name in markets %}
+      ---
+      {% set g = prefix ~ stem ~ '_price_guide' -%}
+      {% set w = prefix ~ stem ~ '_review_window' -%}
+      {% set a = states[g].attributes if has_value(g) else {} -%}
+      {% set status = states(w) if has_value(w) else 'Unavailable' -%}
+      {% set ready = a.get('active') is true and as_timestamp(a.get('expires_at'),0) > as_timestamp(now()) and status == a.get('review_window') -%}
+      {% if a.get('estimated_price') is number -%}
+      {% set p = a.precision -%}
+      {% set icon = 'trending-up' if a.forecast == 'UP' else 'trending-down' if a.forecast == 'DOWN' else 'trending-neutral' -%}
+      <ha-icon icon="mdi:{{ icon }}"></ha-icon> **{{ name }}** · {{ a.forecast }} {{ '%+.4f%%' | format(a.expected_return_pct) }} · {{ a.unit }}
+      {{ a.basis }}{% if a.basis == 'Previous close' %} ({{ date(a.previous_session) }}){% endif %} **{{ price(a.reference_price,p) }}**
+      Est. {{ a.horizon | lower }} ({{ date(a.session) }}) **{{ price(a.estimated_price,p) }}**
+      {% if a.get('quote') is number -%}
+      {{ '5 min bar' if a.quote_type == '5m' else 'Quote' }} {{ clock(a.quote_at) }} **{{ price(a.quote,p) }}** · Gap **{{ price(0,p) if a.remaining == 0 else ('%+.3f' if p == 3 else '%+.2f') | format(a.remaining) }}**
+      {% endif -%}
+      {% if ready -%}
+      **{{ states(g) }}**, {{ 'above' if a.side == 'BUY' else 'below' }} {{ price(a.reference_price,p) }}
+      {{ status }} · Quote {{ 'inside' if a.quote_in_band else 'outside' }} range
+      {% elif a.get('expired_level') is number -%}
+      **{{ status }}** · Old level {{ price(a.expired_level,p) }}
+      {% elif a.get('active') -%}
+      **Wait for refresh**
+      {% else -%}
+      **{{ status }}** · {{ states(g) | replace('estimate reached','at or near estimate') }}
+      {% endif -%}
+      {% else -%}
+      **{{ name }}** · {{ states(g) if has_value(g) else 'Unavailable' }}{% if a.get('next_open') %} · {{ as_timestamp(a.next_open) | timestamp_custom('%a %H:%M') }}{% endif %}
+      {% endif -%}
+      {% endfor %}
+      ---
+      Gap = estimate minus quote. Limits use 60 sessions of price movement. Freshness measures age only. The levels haven’t shown a trading advantage.
+  - type: markdown
+    content: |-
+      {% set bell = 'sensor.market_prediction_system_london_close' -%}
+      {% set rows = state_attr(bell,'markets') or {} -%}
+      {% set ft = rows.get('ftse100', {}) -%}
+      {% if ft.get('session','') > now().date().isoformat() and state_attr(bell,'provisional') is true and states(bell) != 'unavailable' -%}
+      **Next session · provisional**
+      Quotes before the London close → estimated close
+      {% for key, name in [('ftse100','FTSE'),('sp500','S&P'),('gold','Gold')] if key in rows and rows[key].session > now().date().isoformat() %}
+      {% set d = rows[key] -%}
+      {{ name }} · {{ strptime(d.session,'%Y-%m-%d').strftime('%d %b') }} · **{{ d.direction }}**
+      {{ '{:,.2f}'.format(d.reference_price) }} → {{ '{:,.2f}'.format(d.estimated_close) }} {{ 'USD/oz' if key == 'gold' else 'pts' }} · {{ as_timestamp(d.quote_at) | timestamp_custom('%H:%M') }} quote
+      {% endfor -%}
+      {% elif has_value(bell) and as_timestamp(states(bell),0) > as_timestamp(now()) -%}
+      **London close · {{ as_timestamp(states(bell)) | timestamp_custom('%H:%M') }} UK**
+      Next-session outlook at close · Morning update 07:55
+      {% elif state_attr('sensor.ftse_100_prediction','market_status') in ['Weekend','Market holiday','Market closed'] or (has_value(bell) and as_timestamp(states(bell),0) <= as_timestamp(now())) -%}
+      **London market closed** · Alerts follow UK trading days.
+      {% else -%}
+      **London schedule unavailable** · Waiting for market data.
+      {% endif %}
+  - type: entities
+    title: Forecast sensors
+    entities:
+      - entity: sensor.ftse_100_prediction
+        name: FTSE 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.ftse_100_prediction
+            attribute: data_status
+            state:
+              - Current
+              - Proxy
+          - condition: state
+            entity: sensor.market_prediction_system_ftse_100_prediction_expected_return
+            state_not:
+              - unknown
+              - unavailable
+        row:
+          entity: sensor.market_prediction_system_ftse_100_prediction_expected_return
+          name: Expected return
+      - entity: sensor.s_p_500_prediction
+        name: S&P 500
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.s_p_500_prediction
+            attribute: data_status
+            state:
+              - Current
+              - Proxy
+          - condition: state
+            entity: sensor.market_prediction_system_s_p_500_prediction_expected_return
+            state_not:
+              - unknown
+              - unavailable
+        row:
+          entity: sensor.market_prediction_system_s_p_500_prediction_expected_return
+          name: Expected return
+      - entity: sensor.gold_futures_prediction
+        name: Gold futures
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.gold_futures_prediction
+            attribute: data_status
+            state:
+              - Current
+              - Proxy
+          - condition: state
+            entity: sensor.market_prediction_system_gold_futures_prediction_expected_return
+            state_not:
+              - unknown
+              - unavailable
+        row:
+          entity: sensor.market_prediction_system_gold_futures_prediction_expected_return
+          name: Expected return
+      - entity: sensor.crude_oil_prediction
+        name: WTI crude futures
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.crude_oil_prediction
+            attribute: data_status
+            state:
+              - Current
+              - Proxy
+          - condition: state
+            entity: sensor.market_prediction_system_crude_oil_prediction_expected_return
+            state_not:
+              - unknown
+              - unavailable
+        row:
+          entity: sensor.market_prediction_system_crude_oil_prediction_expected_return
+          name: Expected return
+      - entity: sensor.silver_futures_prediction
+        name: Silver futures
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.silver_futures_prediction
+            attribute: data_status
+            state:
+              - Current
+              - Proxy
+          - condition: state
+            entity: sensor.market_prediction_system_silver_futures_prediction_expected_return
+            state_not:
+              - unknown
+              - unavailable
+        row:
+          entity: sensor.market_prediction_system_silver_futures_prediction_expected_return
+          name: Expected return
+      - type: section
+        label: CFD signals · daily direction only
+      - entity: sensor.ftse_100_cfd_signal
+        name: FTSE 100
+        icon: mdi:currency-gbp
+      - entity: sensor.s_p_500_cfd_signal
+        name: S&P 500
+        icon: mdi:currency-usd
+      - entity: sensor.gold_cfd_signal
+        name: Gold
+        icon: mdi:gold
+      - entity: sensor.oil_cfd_signal
+        name: WTI crude
+        icon: mdi:oil
+      - entity: sensor.silver_cfd_signal
+        name: Silver
+        icon: mdi:circle-multiple-outline
+      - type: divider
+      - entity: sensor.market_prediction_system_market_prediction_status
+        name: Status
+        secondary_info: last-updated

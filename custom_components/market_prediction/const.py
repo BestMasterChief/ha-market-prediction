@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 DOMAIN = "market_prediction"
 NAME = "Market Prediction System"
-VERSION = "3.1.0b1"
+VERSION = "3.1.0b2"
 MODEL_VERSION = "session-v1"
 TRIAL_VERSION = "overnight-v1"
 EARLY = "ftse_0805_vs_previous_close"

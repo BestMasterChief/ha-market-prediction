@@ -11,7 +11,7 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from . import feeds, signals
+from . import feeds, outlook, signals
 from .analysis import ASIA, Result, analyse, confirmed_context, context_ready, inactive
 from .const import (
     BASELINE,
@@ -115,15 +115,18 @@ class MarketPredictionCoordinator(DataUpdateCoordinator[dict]):
         if not self._closed and not self.config_entry.pref_disable_polling:
             await self.async_request_refresh()
 
-    async def _schedule(self):
+    async def _schedule(self, close=None, ready=False):
         self._cancel_timer()
         if not self._options()[CONF_SCHEDULE] or self.config_entry.pref_disable_polling:
             return
-        when = await self.hass.async_add_executor_job(next_update, datetime.now(UTC))
+        now = datetime.now(UTC)
+        when = await self.hass.async_add_executor_job(next_update, now)
+        when = outlook.next_check(when, now, close, ready)
         if not self._closed:
             self._timer = async_track_point_in_utc_time(
                 self.hass, self._scheduled_refresh, when
             )
+            return when
 
     def _progress(self, completed, source):
         self.progress = round(100 * completed / len(MARKETS))
@@ -289,7 +292,19 @@ class MarketPredictionCoordinator(DataUpdateCoordinator[dict]):
                 self._journal.reconcile_early(
                     outcomes["ftse100"], inputs.get("^FTSE"), now
                 )
+            close = outlook.uk_close(periods["ftse100"], now)
+            try:
+                noise, estimates = await self.hass.async_add_executor_job(
+                    outlook.prepare, periods, outcomes, now, close
+                )
+            except Exception as exc:
+                _LOGGER.debug("Price guide unavailable (%s)", type(exc).__name__)
+                noise, estimates = {}, {}
             generated = datetime.now(UTC)
+            previous = (self.data or {}).get("outlook", {})
+            result["outlook"] = outlook.publish(previous, estimates, close, generated)
+            result["london_close"] = close
+            result["noise"] = noise
             for key, outcome in outcomes.items():
                 data = outcome.data
                 period = periods[key]
@@ -313,7 +328,11 @@ class MarketPredictionCoordinator(DataUpdateCoordinator[dict]):
                     self._journal.changed = False
                 except Exception:
                     warnings.append("History save failed")
-            await self._schedule()
+            ready = close and result["outlook"].get("for_close") == close.isoformat()
+            boundary = await self._schedule(close, ready)
+            if not self.config_entry.pref_disable_polling:
+                poll = datetime.now(UTC) + self.update_interval
+                result["next_check"] = min(boundary, poll) if boundary else poll
         finally:
             self.processing = False
             for task in tasks:

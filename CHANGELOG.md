@@ -5,7 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.0b1] - Development
+## [3.1.0b2] - 2026-12-30
+
+- Pin yfinance 1.7.0 in the manifest and test requirements to resolve the Core 2026.12.2 dependency conflict.
+- Add a price guide and an expiring review window for each of the five markets. Keep all 26 previous unique IDs.
+- Prepare a provisional outlook five minutes before the London close. A timestamp sensor follows the exchange calendar, including half-days. Keep the outlook separate from the comparison journal.
+- Supply a [dashboard](examples/forecast-card.yaml) with a refresh button and an optional [two-slot notification example](examples/market-alert.yaml). Show unsigned zero for gaps that round to zero.
+- Test the new time boundaries, conditional prices, stale quotes, reloads and holiday behaviour in isolation.
+
+## [3.1.0b1] - 2026-12-24
 
 - Add baseline, side-by-side comparison and optional enhanced headlines without changing the 26 original registry IDs.
 - Compare dated E-mini S&P futures, volatility filters, UK cross-listings and overnight commodity signals with 3.0.2.

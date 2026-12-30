@@ -1,0 +1,103 @@
+alias: Market predictions - London close and morning update
+description: >-
+  London trading days. A provisional next-session estimate at the London close
+  and a fresh update at 07:55 UK time.
+triggers:
+  - trigger: time
+    at: '07:55:00'
+    weekday: [mon, tue, wed, thu, fri]
+    id: morning
+  - trigger: time
+    at: sensor.market_prediction_system_london_close
+    weekday: [mon, tue, wed, thu, fri]
+    id: closing
+conditions:
+  - alias: Only the weekday update or the scheduled London closing bell
+    condition: template
+    value_template: >-
+      {% set slot = trigger.id | default('') if trigger is defined else '' %}
+      {% set bell = as_timestamp(states('sensor.market_prediction_system_london_close'), 0) %}
+      {{ now().weekday() < 5 and
+         ((slot == 'morning' and today_at('07:55') <= now() < today_at('07:57')
+           and state_attr('sensor.ftse_100_prediction', 'session') == now().date().isoformat())
+          or (slot == 'closing' and 0 <= as_timestamp(now()) - bell < 120)) }}
+actions:
+  - alias: Match the provisional outlook to its actual trading date
+    variables:
+      slot: "{{ trigger.id | default('') if trigger is defined else '' }}"
+      bell: sensor.market_prediction_system_london_close
+      prior: "{{ state_attr(bell, 'markets') or {} }}"
+      target_day: "{{ prior.get('ftse100', {}).get('session', '') }}"
+  - alias: Compare the morning update or prepare the next-session outlook
+    variables:
+      market_report: |-
+        {% set markets = [('ftse100','ftse_100','FTSE 100'),('sp500','s_p_500','S&P 500'),('gold','gold_futures','Gold')] %}
+        {% set clock = now() %}
+        {% set today = clock.date().isoformat() %}
+        {% set end = as_timestamp(states(bell), 0) %}
+        {% set issued = as_timestamp(state_attr(bell, 'prepared_at'), 0) %}
+        {% set event = as_timestamp(state_attr(bell, 'for_close'), 0) %}
+        {% set evening = slot == 'closing' and 0 <= as_timestamp(clock) - end < 120
+           and end == event and end - 300 <= issued < end and state_attr(bell, 'provisional') is true %}
+        {% set morning = slot == 'morning' and today_at('07:55') <= clock < today_at('07:57') %}
+        {% set out = namespace(uk=false, lines=[]) %}
+        {% for key, stem, label in markets if clock.weekday() < 5 %}
+          {% set old = prior.get(key, {}) %}
+          {% set pred = 'sensor.' ~ stem ~ '_prediction' %}
+          {% set est = 'sensor.market_prediction_system_' ~ stem ~ '_prediction_expected_return' %}
+          {% set stamp = state_attr(pred,'generated_at') %}
+          {% set unit = '$' if key == 'gold' else '' %}
+          {% set line = '' %}
+          {% if evening and old.get('direction') in ['UP','DOWN','FLAT','MIXED']
+              and strptime(old.get('session',''), '%Y-%m-%d', none) is not none
+              and old.session > today and end - 1800 <= as_timestamp(old.get('quote_at'), 0) <= issued
+              and is_number(old.get('reference_price')) and is_number(old.get('estimated_close'))
+              and is_number(old.get('expected_return_pct')) %}
+            {% set extra = ' ' ~ strptime(old.session,'%Y-%m-%d').strftime('%d %b') if old.session != target_day else '' %}
+            {% set line = label ~ extra ~ ' ' ~ old.direction ~ ' ' ~ ('%+.2f%%' | format(old.expected_return_pct))
+               ~ ' · ' ~ unit ~ ('{:,.2f}'.format(old.reference_price)) ~ ' → ' ~ unit ~ ('{:,.2f}'.format(old.estimated_close))
+               ~ ' (' ~ (as_timestamp(old.quote_at) | timestamp_custom('%H:%M')) ~ ')' %}
+          {% elif morning and states(pred).split(' ')[0] in ['UP','DOWN','FLAT']
+              and state_attr(pred,'market_status') in ['Pre-market','Market open']
+              and state_attr(pred,'data_status') in ['Current','Proxy']
+              and state_attr(pred,'stale') is false and state_attr(pred,'session') == today
+              and as_timestamp(today_at('07:45')) <= as_timestamp(stamp,0) <= as_timestamp(clock) %}
+            {% set forecast = states(pred) %}
+            {% set line = label ~ ' ' ~ forecast %}
+            {% set daily = state_attr(pred,'prediction_horizon') == 'close_vs_previous_close' %}
+            {% set real = state_attr(pred,'data_status') == 'Current' %}
+            {% if real and daily and old.get('session') == today and old.get('direction') in ['UP','DOWN','FLAT','MIXED'] %}
+              {% set line = line ~ (' (same)' if old.direction == forecast else ' (was ' ~ old.direction ~ ')') %}
+            {% endif %}
+            {% set pct = states(est) %}
+            {% if is_number(pct) and state_attr(est,'generated_at') == stamp %}
+              {% set line = line ~ ' ' ~ ('0.00%' if pct | float | abs < 0.005 else '%+.2f%%' | format(pct | float)) %}
+              {% set ref = state_attr(pred,'prev_close') %}
+              {% if daily and real and is_number(ref) and ref > 0 %}
+                {% set line = line ~ ' · ' ~ unit ~ ('{:,.2f}'.format(ref))
+                   ~ ' → ' ~ unit ~ ('{:,.2f}'.format(ref * (1 + pct | float / 100))) %}
+              {% endif %}
+            {% endif %}
+          {% endif %}
+          {% if line %}
+            {% if key == 'ftse100' %}{% set out.uk = true %}{% endif %}
+            {% set out.lines = out.lines + [line] %}
+          {% endif %}
+        {% endfor %}
+        {{- out.lines | join('\n') if out.uk else '' -}}
+  - alias: Skip both messages without a valid FTSE forecast
+    condition: template
+    value_template: "{{ market_report is string and market_report | trim | length > 0 }}"
+  - action: notify.mobile_app_your_phone
+    metadata: {}
+    data:
+      title: >-
+        {% if slot == 'closing' %}
+          {{ 'Tomorrow' if target_day == (now().date() + timedelta(days=1)).isoformat() else 'Next session' }} · {{ strptime(target_day,'%Y-%m-%d').strftime('%a %d %b') }}
+        {% else %}
+          Market update · {{ now().strftime('%a %d %b') }}
+        {% endif %}
+      message: |-
+        {{ 'Provisional quote (UK time) → forecast close' if slot == 'closing' else 'Previous close → forecast close' }}
+        {{ market_report }}
+mode: single

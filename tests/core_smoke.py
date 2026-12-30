@@ -69,6 +69,10 @@ async def run(directory):
             patch.object(feeds, "fetch", optional),
             patch.object(coordinator, "download", fake),
             patch.object(coordinator, "datetime", Clock),
+            # The synthetic clock must never schedule a past deadline on the real loop.
+            patch.object(
+                coordinator.outlook, "next_check", side_effect=lambda moment, *_: moment
+            ),
             # The forecast clock is fixed. HA timers must use a real future instant.
             patch.object(
                 coordinator,
@@ -86,7 +90,7 @@ async def run(directory):
             assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
             reg = entity_registry.async_get(hass)
             items = entity_registry.async_entries_for_config_entry(reg, entry.entry_id)
-            assert len(items) == 26, len(items)
+            assert len(items) == 37, len(items)
             ids = {item.unique_id: item.entity_id for item in items}
             ftse = ids["market_prediction_ftse_100_prediction"]
             state = hass.states.get(ftse)
@@ -151,7 +155,7 @@ async def run(directory):
             }
             assert await hass.config_entries.async_unload(entry.entry_id)
             print(
-                "Core passed: config flow, 26 entities, live options, history, reload and unload"
+                "Core passed: config flow, 37 entities, live options, history, reload and unload"
             )
     finally:
         await hass.async_stop(force=True)

@@ -59,6 +59,7 @@ module(
     UnitOfTime=SimpleNamespace(MINUTES="min"),
 )
 module("homeassistant.helpers")
+module("homeassistant.helpers.restore_state", RestoreEntity=type("Restore", (), {}))
 module("homeassistant.helpers.device_registry", DeviceInfo=dict)
 module("homeassistant.helpers.event", async_track_point_in_utc_time=Mock())
 module("homeassistant.helpers.storage", Store=lambda *a, **k: AsyncMock())

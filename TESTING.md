@@ -14,9 +14,14 @@ On Linux with Python 3.14.2 or later in the 3.14 series, install the exact Core 
 ```shell
 python -m pip install -r requirements-test.txt homeassistant==2026.12.2
 python tests/core_smoke.py
+python tests/core_runtime.py
+python tests/core_alert.py
+python tests/core_dashboard.py
 ```
 
-The smoke test creates a temporary empty configuration, loads the component, supplies synthetic prices, registers 26 entities, applies options and checks reload and unload. The test uses the Home Assistant Python package directly. It does not open a Home Assistant web server or interact with an existing instance.
+The smoke test creates a temporary empty configuration, loads the component, supplies synthetic prices, registers 37 entities, applies options and checks reload and unload. The test uses the Home Assistant Python package directly. It does not open a Home Assistant web server or interact with an existing instance.
+
+The other three Core scripts exercise the complete closing and morning sequence with a fake clock, notification routing to a local collector, and the supplied dashboard with synthetic prices. The examples use a sample registry layout. Run each script in its own process. The tests use local data and never notify a phone.
 
 The unit tests use both winter and summer London times, the week of mismatched US and UK daylight saving, Christmas closures, half-days and Sunday evening futures sessions. They also check for leakage of future prices, stale quotes, delayed availability, missing history, sources, isolated errors, cancellation and persistence. Keep sensitive configuration, cached prices and generated files out of commits.
 

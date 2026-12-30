@@ -1,6 +1,6 @@
 # Comparing the overnight forecasts
 
-Version 3.1.0b1 keeps the 26 original sensor IDs. This development branch adds directional forecasts to evaluate alongside 3.0.2. It uses public Yahoo Finance symbols through the existing library. Review provider terms and delays before use.
+Version 3.1.0b2 keeps the 26 original sensor IDs. This development branch adds directional forecasts to evaluate alongside 3.0.2. It uses public Yahoo Finance symbols through the existing library. Review provider terms and delays before use.
 
 ## Choose how forecasts appear
 

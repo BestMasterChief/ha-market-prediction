@@ -1,4 +1,6 @@
-"""Twenty-six registry-compatible sensors with explicit market states."""
+"""Keep the original registry IDs and add time-aware, read-only price guidance."""
+
+from datetime import UTC, datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -6,9 +8,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import UnitOfTime
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import MARKETS
+from .outlook import review
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -63,6 +69,22 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 f"market_prediction_{field}",
             )
         )
+    for key, market in MARKETS.items():
+        for field, title in (
+            ("price_guide", "Price Guide"),
+            ("review_window", "Review Window"),
+        ):
+            entities.append(
+                ReviewSensor(coordinator, key, field, f"{market.name} {title}")
+            )
+    entities.append(
+        LondonClose(
+            coordinator,
+            "london_close",
+            "London Close",
+            "market_prediction_london_close",
+        )
+    )
     async_add_entities(entities)
 
 
@@ -153,3 +175,97 @@ class SystemSensor(BaseSensor):
         if self.field == "status":
             return {"last_error": self.coordinator.data.get("last_error")}
         return {}
+
+
+class ReviewSensor(BaseSensor):
+    """Republish at expiry or the exchange boundary, even between feed polls."""
+
+    def __init__(self, coordinator, key, field, name):
+        super().__init__(coordinator, field, name, f"market_prediction_{key}_{field}")
+        self.key = key
+        self._cancel = None
+        self._attr_icon = (
+            "mdi:clock-outline" if field == "review_window" else "mdi:target"
+        )
+
+    @callback
+    def _clear(self):
+        if self._cancel is not None:
+            self._cancel()
+            self._cancel = None
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self._clear)
+        self._read()
+
+    @callback
+    def _expire(self, when):
+        self._cancel = None
+        self._read()
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self):
+        if not self.coordinator.processing:
+            self._read()
+            self.async_write_ha_state()
+
+    @callback
+    def _read(self):
+        self._clear()
+        batch = self.coordinator.data or {}
+        now = datetime.now(UTC)
+        label, window, attrs, until = review(
+            self.key,
+            batch.get(self.key, {}),
+            batch.get("noise", {}).get(self.key),
+            now,
+            batch.get("next_check"),
+        )
+        if self.field == "review_window":
+            self._attr_native_value = window
+            self._attr_extra_state_attributes = {
+                k: v
+                for k, v in attrs.items()
+                if k
+                in (
+                    "session",
+                    "generated_at",
+                    "quote_at",
+                    "market_open",
+                    "market_close",
+                    "expires_at",
+                    "next_check",
+                    "next_open",
+                )
+            }
+        else:
+            self._attr_native_value = label
+            self._attr_extra_state_attributes = {**attrs, "review_window": window}
+        if until and until > now:
+            self._cancel = async_track_point_in_utc_time(self.hass, self._expire, until)
+
+
+class LondonClose(BaseSensor, RestoreEntity):
+    """Use only today's scheduled LSE close for timing. Retain the previous preview."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        if not self.coordinator.data.get("outlook"):
+            state = await self.async_get_last_state()
+            if state and state.attributes.get("provisional") is True:
+                keys = ("for_close", "prepared_at", "provisional", "markets")
+                data = {k: state.attributes.get(k) for k in keys}
+                if isinstance(data["markets"], dict) and all(data.values()):
+                    self.coordinator.data["outlook"] = data
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.get("london_close")
+
+    @property
+    def extra_state_attributes(self):
+        return self.coordinator.data.get("outlook", {})

@@ -1,8 +1,16 @@
-# Market Prediction System 3.1.0b1
+# Market Prediction System 3.1.0b2
 
 **Development branch.** The default comparison mode keeps the 3.0.2 headline and records new forecasts alongside it. The [overnight model guide](OVERNIGHT.md) explains the new inputs, timing, fallbacks and separate 08:05 London result. [Comparison card](examples/comparison.yaml) · [Comparison message](examples/comparison-message.jinja)
 
-A Home Assistant custom integration for same-session directional forecasts. Its five markets are the FTSE 100, S&P 500, gold, silver and WTI crude. **Informational use only.** Forecasts can be wrong. The integration never places a trade. Review the terms for Yahoo Finance data before using it.
+A Home Assistant custom integration for same-session forecasts and a provisional next-session outlook. It covers the FTSE 100, S&P 500, gold, silver and WTI crude. **Informational use only.** Forecasts can be wrong. The integration never places a trade. Review the terms for Yahoo Finance data before using it.
+
+## New in beta 2
+
+The integration keeps the original 26 sensor IDs and adds ten market sensors and a London close timestamp. Each market gets a price guide and a time window. They show the basis of the forecast, the estimated level, the most recent quote and the time remaining to review it. The London close sensor carries a provisional next-session outlook for the FTSE, S&P and gold.
+
+This build pins `yfinance==1.7.0` for compatibility with Home Assistant Core 2026.12.2 and its `cffi==2.0.0`. Choose **3.1.0b2** with prereleases enabled. Existing `market_prediction` users can keep the configured entry. Check the [upgrade instructions](INSTALLATION.md) if your entry is under `ha_market_predictor`.
+
+[Reading the price guide](PRICE_GUIDE.md) · [Forecast card](examples/forecast-card.yaml) · [Optional closing and morning notification](examples/market-alert.yaml)
 
 ## What will I see at 07:55?
 

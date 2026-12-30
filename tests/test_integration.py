@@ -73,6 +73,10 @@ def test_package():
     manifest = json.loads((root / "manifest.json").read_text())
     assert manifest["domain"] == root.name == DOMAIN == "market_prediction"
     assert manifest["version"] == VERSION
+    pins = (root.parents[1] / "requirements-test.txt").read_text().splitlines()
+    assert "yfinance==1.7.0" in manifest["requirements"]
+    for requirement in manifest["requirements"]:
+        assert requirement in pins
     strings = json.loads((root / "strings.json").read_text())
     assert strings == json.loads((root / "translations/en.json").read_text())
     assert set(strings["options"]["step"]["init"]["data"]) == set(DEFAULTS)
@@ -129,14 +133,24 @@ def test_all_registry_ids_names_and_units(service, hass, entry):
         expected["market_prediction_" + name.lower().replace(" ", "_")] = (
             "Market Prediction " + name
         )
-    assert len(items) == len(expected) == 26
+    assert len(expected) == 26
+    for key, market in MARKETS.items():
+        for field, title in (
+            ("review_window", "Review Window"),
+            ("price_guide", "Price Guide"),
+        ):
+            expected[f"market_prediction_{key}_{field}"] = f"{market.name} {title}"
+    expected["market_prediction_london_close"] = "London Close"
+    assert len(items) == len(expected) == 37
     assert {item._attr_unique_id: item._attr_name for item in items} == expected
     assert all(
         item._attr_device_info["identifiers"] == {("market_prediction", "test")}
         for item in items
     )
     assert items[2]._attr_native_unit_of_measurement == "%"
-    assert items[-2]._attr_native_unit_of_measurement == "min"
+    by_uid = {item._attr_unique_id: item for item in items}
+    duration = by_uid["market_prediction_processing_time"]
+    assert duration._attr_native_unit_of_measurement == "min"
 
 
 def test_progress_and_consistent_publication(service, hass, entry):

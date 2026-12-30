@@ -1,6 +1,6 @@
 # Method and evaluation
 
-The calculations below describe the 3.0.2 baseline retained in 3.1.0b1. [Overnight comparisons](OVERNIGHT.md) covers the development models, strength scale and paired scoring.
+The calculations below describe the 3.0.2 baseline retained in 3.1.0b2. [Overnight comparisons](OVERNIGHT.md) covers the development models, strength scale and paired scoring.
 
 ## Before the open
 
